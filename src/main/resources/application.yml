@@ -1,0 +1,81 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: sri-verificador
+
+  # ── Redis Cloud (Upstash o Redis Enterprise Cloud) ───────────
+  # Para produccion: configurar via variables de entorno
+  # REDIS_HOST, REDIS_PORT, REDIS_PASSWORD
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 10
+          max-idle: 5
+          min-idle: 1
+          max-wait: 2000ms
+
+  cache:
+    type: redis
+    redis:
+      time-to-live: 3600000   # 1 hora en ms (ANT cache)
+      cache-null-values: false
+
+# ── URLs de APIs externas ─────────────────────────────────────
+sri:
+  base-url: https://srienlinea.sri.gob.ec
+  contribuyente-url: /sri-catastro-sujeto-servicio-internet/rest/ConsolidadoContribuyente
+  vehiculo-url: /sri-matriculacion-vehicular-recaudacion-servicio-internet/rest/BaseVehiculo
+  timeout-seconds: 10
+
+ant:
+  base-url: https://consultaweb.ant.gob.ec
+  citaciones-url: /PortalWEB/paginas/clientes/clp_grid_citaciones.jsp
+  timeout-seconds: 15
+
+# ── Resilience4j Circuit Breaker para ANT ─────────────────────
+resilience4j:
+  circuitbreaker:
+    instances:
+      antService:
+        registerHealthIndicator: true
+        slidingWindowSize: 5
+        minimumNumberOfCalls: 3
+        permittedNumberOfCallsInHalfOpenState: 2
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 30s
+        failureRateThreshold: 50
+        slowCallRateThreshold: 80
+        slowCallDurationThreshold: 10s
+  retry:
+    instances:
+      antService:
+        maxAttempts: 3
+        waitDuration: 2s
+        retryExceptions:
+          - java.io.IOException
+          - java.net.SocketTimeoutException
+          - org.springframework.web.client.ResourceAccessException
+
+# Cache TTL por tipo (segundos)
+cache:
+  ttl:
+    contribuyente: 3600      # 1 hora
+    vehiculo: 86400          # 24 horas
+    licencia-ant: 3600       # 1 hora (o hasta que ANT responda)
+    ant-fallback: 43200      # 12 horas para datos de fallback ANT
+
+logging:
+  level:
+    com.sri: DEBUG
+    org.springframework.cache: TRACE
